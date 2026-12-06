@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "Klinika",
+    "slug": "klinika",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/clinic-logo.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E2F2EF",
+        "foregroundImage": "./assets/clinic-logo.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/clinic-logo.png"
+    },
+    "scheme": "klinika",
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/clinic-logo.png",
+          "imageWidth": 150,
+          "resizeMode": "contain",
+          "backgroundColor": "#F5F8F8",
+          "dark": {
+            "backgroundColor": "#F5F8F8"
+          }
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Ən yaxın xəstəxananı tapmaq üçün cari konumunuza icazə verin."
+        }
+      ]
+    ]
+  }
+}

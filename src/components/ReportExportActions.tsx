@@ -1,0 +1,11 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Alert,Platform,Pressable,Share,StyleSheet,Text,View } from 'react-native';
+import { loadReportData } from '../lib/admin-reports';
+import { colors } from '../theme';
+const q=(value:unknown)=>`"${String(value??'').replace(/"/g,'""')}"`;
+export function ReportExportActions(){
+ const csv=async()=>{try{const data=await loadReportData(),rows=[['Növ','Tarix','Pasiyent/Həkim','Status','Məbləğ/İxtisas'],...data.appointments.map(x=>['Qəbul',x.date,`${x.doctor} / ${x.patientId}`,x.status,x.specialty]),...data.payments.map(x=>['Ödəniş',x.date,'',x.status,String(x.amount)])],content=rows.map(row=>row.map(q).join(';')).join('\n'),name=`klinika-hesabat-${new Date().toISOString().slice(0,10)}.csv`;if(Platform.OS==='web'){const blob=new Blob(['\uFEFF'+content],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}else await Share.share({title:name,message:content})}catch{Alert.alert('Xəta','CSV hesabatını hazırlamaq mümkün olmadı.')}};
+ const pdf=async()=>{if(Platform.OS==='web'){window.print();return}try{const data=await loadReportData(),paid=data.payments.filter(x=>x.status==='paid').reduce((a,x)=>a+x.amount,0);await Share.share({title:'Klinika hesabatı',message:`Klinika hesabatı\nQəbullar: ${data.appointments.length}\nPasiyentlər: ${data.patientCount}\nTəsdiqlənmiş gəlir: ₼${paid.toFixed(2)}`})}catch{Alert.alert('Xəta','Hesabatı paylaşmaq mümkün olmadı.')}};
+ return <View style={s.row}><Pressable accessibilityLabel="CSV ixrac et" onPress={csv} style={s.button}><Ionicons name="document-text-outline" size={18} color={colors.primary}/><Text style={s.text}>CSV</Text></Pressable><Pressable accessibilityLabel="PDF və ya çap" onPress={pdf} style={s.button}><Ionicons name="print-outline" size={18} color={colors.primary}/><Text style={s.text}>PDF</Text></Pressable></View>;
+}
+const s=StyleSheet.create({row:{flexDirection:'row',gap:6},button:{height:39,borderRadius:12,borderWidth:1,borderColor:colors.border,backgroundColor:'#fff',paddingHorizontal:9,flexDirection:'row',alignItems:'center',gap:4},text:{fontSize:8.5,fontWeight:'800',color:colors.primary}});

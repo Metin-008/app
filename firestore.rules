@@ -1,0 +1,209 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isActiveDoctor() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'doctor'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && (
+          (request.resource.data.role == 'patient' && request.resource.data.status == 'active')
+          || (request.resource.data.role == 'doctor' && request.resource.data.status == 'pending')
+        );
+      allow update: if isAdmin()
+        || (isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phone']));
+      allow delete: if isAdmin();
+    }
+
+    match /patient_profiles/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && request.resource.data.patientId == uid;
+      allow update: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /doctor_profiles/{uid} {
+      allow read: if signedIn();
+      allow create: if isOwner(uid) && request.resource.data.doctorId == uid;
+      allow update: if isAdmin()
+        || (isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'experienceYears', 'roomNumber', 'slotDuration', 'workingHours',
+            'education', 'bio', 'clinicName', 'clinicAddress', 'languages',
+            'consultationModes', 'acceptingNewPatients', 'avatarUrl',
+            'credentials', 'updatedAt'
+          ]));
+      allow delete: if isAdmin();
+    }
+
+    match /departments/{departmentId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /hospitals/{hospitalId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /inventory_items/{itemId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /finance_transactions/{transactionId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /system_settings/{settingId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /notification_preferences/{uid} {
+      allow read, create, update: if isOwner(uid);
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
+    match /push_tokens/{tokenId} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    match /payment_sessions/{sessionId} {
+      allow read: if signedIn() && (resource.data.patientId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /appointments/{appointmentId} {
+      allow read: if signedIn()
+        && (resource.data.patientId == request.auth.uid
+          || resource.data.doctorId == request.auth.uid
+          || isAdmin());
+      allow create: if isAdmin()
+        || (signedIn()
+          && request.resource.data.patientId == request.auth.uid
+          && request.resource.data.status == 'scheduled');
+      allow update: if isAdmin()
+        || (isActiveDoctor()
+          && resource.data.doctorId == request.auth.uid
+          && request.resource.data.doctorId == resource.data.doctorId
+          && request.resource.data.patientId == resource.data.patientId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'doctorNote', 'diagnosis', 'prescription',
+            'vitalSigns', 'requestedTests', 'followUpDate',
+            'date', 'startTime', 'endTime',
+            'startedAt', 'completedAt', 'meetingUrl', 'updatedAt'
+          ]))
+        || (signedIn()
+          && resource.data.patientId == request.auth.uid
+          && request.resource.data.doctorId == resource.data.doctorId
+          && request.resource.data.patientId == resource.data.patientId
+          && (request.resource.data.status == 'cancelled' || request.resource.data.status == 'scheduled')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'date', 'dateLabel', 'startTime', 'mode', 'visitType',
+            'paymentMethod', 'reminder', 'complaint', 'updatedAt'
+          ]));
+      allow delete: if isAdmin();
+    }
+
+    match /appointment_slots/{slotId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.patientId == request.auth.uid
+        && request.resource.data.status == 'reserved'
+        && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.patientId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.doctorId == request.resource.data.doctorId
+        && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.date == request.resource.data.date
+        && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.startTime == request.resource.data.startTime
+        || (isActiveDoctor()
+          && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.doctorId == request.auth.uid);
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.patientId == request.auth.uid)
+        || (isActiveDoctor()
+          && get(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.doctorId == request.auth.uid);
+      allow update: if false;
+    }
+
+    match /doctor_schedules/{doctorId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin()
+        || (isActiveDoctor()
+          && request.auth.uid == doctorId
+          && request.resource.data.doctorId == doctorId);
+      allow delete: if isAdmin();
+    }
+
+    match /doctor_services/{serviceId} {
+      allow read: if signedIn();
+      allow create: if isAdmin()
+        || (isActiveDoctor() && request.resource.data.doctorId == request.auth.uid);
+      allow update, delete: if isAdmin()
+        || (isActiveDoctor() && resource.data.doctorId == request.auth.uid);
+    }
+
+    match /doctor_settings/{doctorId} {
+      allow read: if isActiveDoctor() && request.auth.uid == doctorId;
+      allow create, update: if isActiveDoctor() && request.auth.uid == doctorId && request.resource.data.doctorId == doctorId;
+      allow delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if signedIn() && resource.data.recipientId == request.auth.uid;
+      allow create: if isAdmin() || (isActiveDoctor()
+        && request.resource.data.senderId == request.auth.uid
+        && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.doctorId == request.auth.uid
+        && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.patientId == request.resource.data.recipientId)
+        || (signedIn()
+          && request.resource.data.senderId == request.auth.uid
+          && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.patientId == request.auth.uid
+          && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.doctorId == request.resource.data.recipientId);
+      allow delete: if isAdmin();
+      allow update: if signedIn()
+        && resource.data.recipientId == request.auth.uid
+        && request.resource.data.recipientId == resource.data.recipientId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'unread', 'readAt'
+        ]);
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if signedIn() && (resource.data.patientId == request.auth.uid || resource.data.doctorId == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && reviewId == request.resource.data.appointmentId
+        && request.resource.data.patientId == request.auth.uid
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.patientId == request.auth.uid
+        && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.doctorId == request.resource.data.doctorId
+        && get(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.status == 'completed';
+      allow update: if isAdmin() || (isActiveDoctor() && resource.data.doctorId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply','repliedAt']));
+      allow delete: if isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}

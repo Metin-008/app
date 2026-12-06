@@ -1,0 +1,8 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { collection, doc, getDocs, query, updateDoc, where } from 'firebase/firestore';
+import { getFirebaseServices, isFirebaseConfigured } from './firebase';
+const KEY='@klinika/doctor-reviews';
+export type DoctorReview={id:string;appointmentId:string;rating:number;text:string;createdAt:string;patientInitials:string;recommended:boolean;reply?:string;repliedAt?:string};
+const demo:DoctorReview[]=[{id:'r1',appointmentId:'v1',rating:5,text:'Həkim çox diqqətli idi, bütün suallarımı ətraflı cavablandırdı.',createdAt:'2026-11-20T10:00:00.000Z',patientInitials:'K.Q.',recommended:true}];
+export async function loadDoctorReviews(){if(isFirebaseConfigured){const{auth,db}=getFirebaseServices();if(auth.currentUser){const snap=await getDocs(query(collection(db,'reviews'),where('doctorId','==',auth.currentUser.uid)));return snap.docs.map(x=>({id:x.id,...x.data()} as DoctorReview)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}}const raw=await AsyncStorage.getItem(KEY);if(!raw){await AsyncStorage.setItem(KEY,JSON.stringify(demo));return demo}try{return JSON.parse(raw) as DoctorReview[]}catch{return demo}}
+export async function replyDoctorReview(id:string,reply:string){if(isFirebaseConfigured){const{auth,db}=getFirebaseServices();if(auth.currentUser){await updateDoc(doc(db,'reviews',id),{reply:reply.trim(),repliedAt:new Date().toISOString()});return}}const items=await loadDoctorReviews();await AsyncStorage.setItem(KEY,JSON.stringify(items.map(x=>x.id===id?{...x,reply:reply.trim(),repliedAt:new Date().toISOString()}:x)))}

@@ -1,0 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { collection,doc,getDocs,serverTimestamp,writeBatch } from 'firebase/firestore';
+import { getFirebaseServices,isFirebaseConfigured } from './firebase';
+type Entity={id:string};
+const demo=()=>!isFirebaseConfigured||process.env.EXPO_PUBLIC_DEMO_MODE==='true';
+export async function loadAdminEntities<T extends Entity>(name:'departments'|'hospitals',key:string,seed:T[]):Promise<T[]>{if(demo()){const raw=await AsyncStorage.getItem(key);if(raw)try{const saved=JSON.parse(raw) as T[];if(saved.length||seed.length===0)return saved}catch{}await AsyncStorage.setItem(key,JSON.stringify(seed));return seed}const{db}=getFirebaseServices(),snap=await getDocs(collection(db,name));return snap.docs.map(x=>({id:x.id,...x.data()} as T))}
+export async function saveAdminEntities<T extends Entity>(name:'departments'|'hospitals',key:string,previous:T[],next:T[]){if(demo()){await AsyncStorage.setItem(key,JSON.stringify(next));return}const{auth,db}=getFirebaseServices(),batch=writeBatch(db),ids=new Set(next.map(x=>x.id));next.forEach(item=>{const{id,...data}=item;batch.set(doc(db,name,id),{...data,updatedAt:new Date().toISOString()})});previous.filter(x=>!ids.has(x.id)).forEach(x=>batch.delete(doc(db,name,x.id)));batch.set(doc(collection(db,'audit_logs')),{action:`${name}_updated`,actorId:auth.currentUser?.uid??null,itemCount:next.length,createdAt:serverTimestamp()});await batch.commit()}
